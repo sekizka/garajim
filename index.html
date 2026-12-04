@@ -333,6 +333,9 @@ dl.spec dd{margin:0;font-weight:600;font-size:14.5px;line-height:1.4;font-varian
 .sheet-in{max-width:560px;margin:0 auto}
 .car-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--surface);border:0;border-radius:3px;padding:10px 12px;margin-bottom:6px;color:var(--fg);font:inherit;cursor:pointer;min-height:56px}
 .car-row.on{box-shadow:inset 3px 0 0 var(--m1)}
+.car-row.old .thumb{filter:grayscale(1);opacity:.7}
+.car-row.old b{color:var(--muted)}
+.cl-h{font:600 12px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:14px 2px 8px}
 .car-row .thumb{width:42px;height:42px}
 .cr-t{flex:1;min-width:0;display:flex;flex-direction:column}
 .cr-t b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -756,7 +759,7 @@ main.view.sl-l{animation:slL .22s cubic-bezier(.2,.7,.2,1)}
           <button class="ibtn" id="km-edit" type="button" aria-label="Kilometreyi güncelle"><i data-ic="edit"></i></button>
         </div>
         <div class="card stat" id="st-next">
-          <div class="label lic"><i data-ic="clock"></i>Sıradaki</div>
+          <div class="label lic" id="st-next-l"><i data-ic="clock"></i>Sıradaki</div>
           <div class="st-t" id="st-next-t">Plan yok</div><span id="st-next-p"></span>
         </div>
       </div>
@@ -777,6 +780,11 @@ main.view.sl-l{animation:slL .22s cubic-bezier(.2,.7,.2,1)}
           <div class="f2">
             <label class="fld"><span>Plaka</span><input id="i-plaka" type="text" autocapitalize="characters"></label>
             <label class="fld"><span>Model yılı</span><input id="i-yil" type="number" inputmode="numeric" min="1950" max="2100"></label>
+          </div>
+          <label class="fld"><span>Durum</span><select id="i-durum"><option value="alindi">Aldım, kullanıyorum</option><option value="aday">Almayı düşünüyorum</option><option value="pasif">Sattım / artık kullanmıyorum</option></select></label>
+          <div class="f2" id="i-satis-f">
+            <label class="fld"><span>Satış tarihi</span><input id="i-starih" type="date"></label>
+            <label class="fld"><span>Satıştaki km</span><input id="i-skm" type="number" inputmode="numeric" min="0"></label>
           </div>
           <p class="msg" id="i-err" hidden></p>
           <div class="form-acts"><button class="btn ghost" type="button" data-close="i-form">Vazgeç</button><button class="btn primary" type="submit">Kaydet</button></div>
@@ -946,7 +954,7 @@ main.view.sl-l{animation:slL .22s cubic-bezier(.2,.7,.2,1)}
         <label class="fld"><span>Plaka</span><input id="c-plaka" type="text" placeholder="Örn. 34 ABC 123" autocapitalize="characters"></label>
         <label class="fld"><span>Model yılı</span><input id="c-yil" type="number" inputmode="numeric" min="1950" max="2100"></label>
       </div>
-      <label class="fld"><span>Durum</span><select id="c-durum"><option value="alindi">Aldım, kullanıyorum</option><option value="aday">Almayı düşünüyorum</option></select></label>
+      <label class="fld"><span>Durum</span><select id="c-durum"><option value="alindi">Aldım, kullanıyorum</option><option value="aday">Almayı düşünüyorum</option><option value="pasif">Sattım / artık kullanmıyorum</option></select></label>
       <p class="msg" id="c-err" hidden></p>
       <div class="form-acts"><button class="btn ghost" type="button" id="c-cancel">Vazgeç</button><button class="btn primary" type="submit" id="c-save">Ekle</button></div>
     </form>
@@ -1250,9 +1258,11 @@ paintIcons();
   document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('sheet').hidden)closeSheet()});
   function thumb(c){return c&&c.foto?'<span class="thumb" style="background-image:url(\''+esc(claudeLocal.url(c.foto))+'\')"></span>':'<span class="thumb car-ic" aria-hidden="true"><svg viewBox="0 0 24 24">'+IC.kaporta+'</svg></span>'}
   function renderCars(){
-    $('car-list').innerHTML=state.cars.length?state.cars.map(function(c){
+    function rowC(c){var p=c.durum==='pasif';
       var sub=[c.plaka,c.yil,c.km!=null?fmtN(c.km)+' km':null].filter(Boolean).map(esc).join(' · ');
-      return '<button class="car-row'+(c.id===state.vid?' on':'')+'" type="button" data-car="'+esc(c.id)+'">'+thumb(c)+'<span class="cr-t"><b>'+esc(c.ad)+'</b><span class="note">'+(sub||'Bilgi yok')+'</span></span>'+(c.id===state.vid?'<span class="pill info">Seçili</span>':'')+'</button>'}).join('')
+      return '<button class="car-row'+(c.id===state.vid?' on':'')+(p?' old':'')+'" type="button" data-car="'+esc(c.id)+'">'+thumb(c)+'<span class="cr-t"><b>'+esc(c.ad)+'</b><span class="note">'+(sub||'Bilgi yok')+'</span></span>'+(c.id===state.vid?'<span class="pill info">Seçili</span>':(p?'<span class="pill">Satıldı</span>':''))+'</button>'}
+    var act=state.cars.filter(function(c){return c.durum!=='pasif'}),old=state.cars.filter(function(c){return c.durum==='pasif'});
+    $('car-list').innerHTML=state.cars.length?act.map(rowC).join('')+(old.length?'<p class="cl-h">Eski araçlar</p>'+old.map(rowC).join(''):'')
       :'<p class="empty">Henüz araç yok. Aşağıdan ilk aracını ekle.</p>';
   }
   $('car-list').addEventListener('click',function(e){var b=e.target.closest('[data-car]');if(!b)return;select(b.getAttribute('data-car'));closeSheet()});
@@ -1329,7 +1339,9 @@ paintIcons();
     $('g-body').hidden=!c;
     if(!c)return;
     $('hero-name').textContent=c.ad;
-    $('hero-plate').textContent=[c.plaka,c.yil].filter(Boolean).join(' · ')||'Aracım';
+    var pasif=c.durum==='pasif',sat=c.satis||{};
+    $('hero-plate').textContent=[c.plaka,c.yil,pasif?'Satıldı':null].filter(Boolean).join(' · ')||'Aracım';
+    $('card-takvim').hidden=pasif;$('km-edit').hidden=pasif||!canWrite;
     var hero=$('hero'),img=hero.querySelector('img'),svg=hero.querySelector('svg');
     if(c.foto){if(!img){img=document.createElement('img');img.alt=c.ad+' fotoğrafı';hero.insertBefore(img,hero.firstChild)}
       if(img.getAttribute('src')!==claudeLocal.url(c.foto))img.src=claudeLocal.url(c.foto);svg.style.display='none'}
@@ -1349,9 +1361,11 @@ paintIcons();
     $('next-box').innerHTML=(planHtml||docHtml)?'<div class="list">'+planHtml+docHtml+'</div>':'<p class="empty">Henüz hatırlatma yok. "Kayıt ekle" ile bir muayene, sigorta veya bakım girdiğinde bir sonraki tarih buraya kendiliğinden gelir. Sadece yapılacak tarihi biliyorsan "Hatırlatma"ya bas.</p>';
     var first=ps.filter(function(x){return x.s.cls!=='info'})[0];
     $('st-next-t').textContent=first?first.p.ad:'Plan yok';$('st-next-p').innerHTML=first?'<span class="pill '+first.s.cls+'">'+esc(first.s.txt)+'</span>':'<span class="note">Takvime ekle</span>';
+    $('st-next-l').innerHTML=pasif?'<i data-ic="check"></i>Durum':'<i data-ic="clock"></i>Sıradaki';if(window.paintIcons)window.paintIcons($('st-next-l'));
+    if(pasif){$('st-next-t').textContent='Satıldı';$('st-next-p').innerHTML='<span class="pill info">'+esc(sat.tarih?fmtD(sat.tarih):'Pasif araç')+'</span>'}
     // belgeler
     var bs=state.b.slice().sort(function(a,b){return String(b.eklenme||'').localeCompare(String(a.eklenme||''))});
-    $('b-list').innerHTML=bs.length?bs.map(function(b){var st=bStatus(b);
+    $('b-list').innerHTML=bs.length?bs.map(function(b){var st=pasif?null:bStatus(b);
       return row(icon(b.tur,'belge'),esc(b.tur)+(b.ad?' — '+esc(b.ad):''),st?'<span class="pill '+st.cls+'">'+esc(st.txt)+'</span>':'','',
         fileLinks(b,'Aç',b.tur+(b.ad?' — '+b.ad:''))+(canWrite?editBtn('belgeler',b.id)+delBtn('belgeler',b.id):''))}).join('')
       :'<p class="empty">Kayıt eklerken dosya eklersen buraya kendiliğinden gelir. Ruhsat gibi tek başına belgeler için "Belge ekle".</p>';
@@ -1370,7 +1384,12 @@ paintIcons();
       :'<p class="empty">'+(hf==='all'?'Yaptığın ödeme, bakım, tamir ve lastik işleri burada listelenir.':'Bu filtrede kayıt yok.')+'</p>';
     // araç bilgileri
     var inf=[['Model',c.model||c.ad],['Şasi no',c.sasi],['Plaka',c.plaka],['Model yılı',c.yil]];
-    $('i-list').innerHTML=inf.map(function(x){return '<div><dt>'+x[0]+'</dt><dd'+(x[0]==='Şasi no'&&x[1]?' class="vin"':'')+'>'+(x[1]?esc(x[1]):'<span class="muted">Girilmedi</span>')+'</dd></div>'}).join('');
+    function ev(o){if(!o)return null;var a=[o.tarih?fmtD(o.tarih):null,o.km!=null?fmtN(o.km)+' km':null,o.bedel?fmtN(o.bedel)+' TL':null].filter(Boolean);return a.length?a.join(' · '):null}
+    var extra=[];if(ev(c.alis))extra.push(['Alış',ev(c.alis)]);if(ev(c.satis))extra.push(['Satış',ev(c.satis)]);
+    if(c.alis&&c.satis&&c.alis.km!=null&&c.satis.km!=null)extra.push(['Kullanım',fmtN(c.satis.km-c.alis.km)+' km'+(c.alis.tarih&&c.satis.tarih?' · '+Math.round((new Date(c.satis.tarih)-new Date(c.alis.tarih))/2629746000)+' ay':'')]);
+    (Array.isArray(c.ek)?c.ek:[]).forEach(function(x){if(x&&x[0]&&x[1])extra.push([x[0],x[1]])});
+    $('i-list').innerHTML=inf.map(function(x){return '<div><dt>'+x[0]+'</dt><dd'+(x[0]==='Şasi no'&&x[1]?' class="vin"':'')+'>'+(x[1]?esc(x[1]):'<span class="muted">Girilmedi</span>')+'</dd></div>'}).join('')
+      +extra.map(function(x){return '<div><dt>'+esc(x[0])+'</dt><dd>'+esc(x[1])+'</dd></div>'}).join('');
     if(!$('sheet').hidden)renderCars();
   }
 
@@ -1536,12 +1555,15 @@ paintIcons();
   });
   /* ---------- araç bilgileri ---------- */
   $('i-edit').addEventListener('click',function(){var f=$('i-form'),c=car();if(!c)return;f.hidden=!f.hidden;if(f.hidden)return;
-    $('i-ad').value=c.ad||'';$('i-model').value=c.model||'';$('i-sasi').value=c.sasi||'';$('i-plaka').value=c.plaka||'';$('i-yil').value=c.yil||'';$('i-err').hidden=true;$('i-model').focus()});
+    $('i-ad').value=c.ad||'';$('i-model').value=c.model||'';$('i-sasi').value=c.sasi||'';$('i-plaka').value=c.plaka||'';$('i-yil').value=c.yil||'';$('i-durum').value=c.durum||'alindi';var st=c.satis||{};$('i-starih').value=st.tarih||'';$('i-skm').value=st.km!=null?st.km:'';$('i-satis-f').hidden=$('i-durum').value!=='pasif';$('i-err').hidden=true;$('i-model').focus()});
+  $('i-durum').addEventListener('change',function(){$('i-satis-f').hidden=this.value!=='pasif'});
   $('i-form').addEventListener('submit',function(e){e.preventDefault();if(!db)return;
     var vin=$('i-sasi').value.trim().toUpperCase().replace(/\s+/g,'');
     if(vin&&!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)){$('i-err').textContent='Şasi numarası 17 karakter olmalı; I, O ve Q harfleri kullanılmaz.';$('i-err').hidden=false;return}
     var btn=e.target.querySelector('button[type=submit]');btn.disabled=true;
-    saveCar({ad:$('i-ad').value.trim(),model:$('i-model').value.trim(),sasi:vin,plaka:$('i-plaka').value.trim().toLocaleUpperCase('tr'),yil:num($('i-yil').value)})
+    var cc=car(),du=$('i-durum').value,upd={ad:$('i-ad').value.trim(),model:$('i-model').value.trim(),sasi:vin,plaka:$('i-plaka').value.trim().toLocaleUpperCase('tr'),yil:num($('i-yil').value),durum:du};
+    if(du==='pasif'){upd.satis=Object.assign({},(cc&&cc.satis)||{},{tarih:$('i-starih').value||null,km:num($('i-skm').value)})}
+    saveCar(upd).then(function(){render()})
       .then(function(){$('i-form').hidden=true}).catch(function(){$('i-err').textContent='Kaydedilemedi, tekrar dene.';$('i-err').hidden=false}).then(function(){btn.disabled=false});
   });
 
@@ -1722,7 +1744,7 @@ paintIcons();
     db.collection('araclar').onSnapshot(function(s){
       state.cars=s.docs.map(function(d){return Object.assign({id:d.id},d.data())}).sort(function(a,b){return String(a.eklenme||'').localeCompare(String(b.eklenme||''))});
       state.carsLoaded=true;
-      if(!car()){var first=state.cars[0];if(first)select(first.id);else{state.vid=null;render()}}
+      if(!car()){var first=state.cars.filter(function(c){return c.durum!=='pasif'})[0]||state.cars[0];if(first)select(first.id);else{state.vid=null;render()}}
       else if(!subs.length)select(state.vid);else render();
     },function(){$('g-status').textContent='Bağlantı koptu, sayfayı yenile.'});
   });
@@ -1745,10 +1767,12 @@ paintIcons();
     .catch(function(e){msg(e&&e.name==='AbortError'?'':'Yedek alınamadı.',!(e&&e.name==='AbortError'))}).then(function(){b.disabled=false})});
   var armed=null;
   $('data-import').addEventListener('change',function(){var inp=this,f=inp.files&&inp.files[0];if(!f)return;
-    var has=L.count().docs>0;
-    if(has&&armed!==f.name+f.size){armed=f.name+f.size;msg('Bu telefondaki mevcut kayıtların yerine yedektekiler gelecek. Onaylamak için aynı dosyayı tekrar seç.',true);inp.value='';return}
-    armed=null;msg('Yedek yükleniyor…');
-    f.text().then(L.importAll).then(function(r){msg(r.docs+' kayıt ve '+r.files+' dosya yüklendi. Uygulama yenileniyor…');setTimeout(function(){location.reload()},900)})
+    msg('Dosya okunuyor…');
+    f.text().then(function(text){var j=null;try{j=JSON.parse(text)}catch(e){}
+      var add=!!(j&&j.mode==='ekle'),has=L.count().docs>0;
+      if(!add&&has&&armed!==f.name+f.size){armed=f.name+f.size;msg('Bu telefondaki mevcut kayıtların yerine yedektekiler gelecek. Onaylamak için aynı dosyayı tekrar seç.',true);return}
+      armed=null;msg(add?'Araç ekleniyor…':'Yedek yükleniyor…');
+      return L.importAll(text).then(function(r){msg((add?(j.baslik||'Araç')+' garaja eklendi; mevcut kayıtlarına dokunulmadı.':r.docs+' kayıt ve '+r.files+' dosya yüklendi.')+' Uygulama yenileniyor…');setTimeout(function(){location.reload()},1200)})})
     .catch(function(e){msg(e&&(e.code==='json'||e.code==='format')?'Bu dosya bir Garajım yedeği değil.':'Yedek yüklenemedi'+(e&&e.name==='QuotaExceededError'?': telefonda yer yok.':'.'),true)})
     .then(function(){inp.value=''})});
   if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});

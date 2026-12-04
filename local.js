@@ -58,8 +58,9 @@
     return ch.then(function(){return new Blob([JSON.stringify(out)],{type:'application/json'})})}
   function importAll(text){var j;try{j=JSON.parse(text)}catch(e){return Promise.reject({code:'json'})}
     if(!j||j.app!=='garajim'||!j.docs)return Promise.reject({code:'format'});
-    return tx('docs','readwrite',function(s){s.clear();Object.keys(j.docs).forEach(function(k){s.put(j.docs[k],k)})})
-      .then(function(){return tx('files','readwrite',function(s){s.clear();Object.keys(j.files||{}).forEach(function(id){var f=j.files[id];s.put({blob:unb64(f.data,f.type),type:f.type,t:Date.now()},id)})})})
+    var add=j.mode==='ekle';
+    return tx('docs','readwrite',function(s){if(!add)s.clear();Object.keys(j.docs).forEach(function(k){s.put(j.docs[k],k)})})
+      .then(function(){return tx('files','readwrite',function(s){if(!add)s.clear();Object.keys(j.files||{}).forEach(function(id){var f=j.files[id];s.put({blob:unb64(f.data,f.type),type:f.type,t:Date.now()},id)})})})
       .then(function(){return{docs:Object.keys(j.docs).length,files:Object.keys(j.files||{}).length}})}
   function usage(){return navigator.storage&&navigator.storage.estimate?navigator.storage.estimate():Promise.resolve(null)}
 
