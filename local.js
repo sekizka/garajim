@@ -19,8 +19,15 @@
   function snapCol(p){var depth=p.split('/').length+1,out=[];docs.forEach(function(v,k){if(k.indexOf(p+'/')===0&&k.split('/').length===depth)out.push(snapDoc(k))});return{docs:out,size:out.length,empty:!out.length}}
   var pend=null;
   function notify(){if(pend)return;pend=setTimeout(function(){pend=null;listeners.slice().forEach(function(l){try{l.fn(l.col?snapCol(l.path):snapDoc(l.path))}catch(e){console.error(e)}})},0)}
+  var hook=function(){};
   function write(p,val){if(val===undefined)docs.delete(p);else docs.set(p,val);notify();
-    return tx('docs','readwrite',function(s){if(val===undefined)s.delete(p);else s.put(val,p)}).catch(function(e){throw{code:'storage',cause:e}})}
+    return tx('docs','readwrite',function(s){if(val===undefined)s.delete(p);else s.put(val,p)}).then(function(){try{hook('doc',p)}catch(e){}},function(e){throw{code:'storage',cause:e}})}
+  /* bulut eşitlemesinden gelen değişiklikler (tekrar buluta gönderilmez) */
+  function applyRemote(p,val){if(val===undefined){if(!docs.has(p))return Promise.resolve(false);docs.delete(p)}
+    else{if(JSON.stringify(docs.get(p))===JSON.stringify(val))return Promise.resolve(false);docs.set(p,val)}
+    notify();return tx('docs','readwrite',function(s){if(val===undefined)s.delete(p);else s.put(val,p)}).then(function(){return true})}
+  function putRemoteFile(id,blob,type){type=type||blob.type||'application/octet-stream';var b=blob.type===type?blob:new Blob([blob],{type:type});
+    return tx('files','readwrite',function(s){s.put({blob:b,type:type,t:Date.now()},id)}).then(function(){files.set(id,{blob:b,type:type});var o=urls.get(id);if(o)URL.revokeObjectURL(o);urls.set(id,URL.createObjectURL(b));notify()})}
   function listen(path,col,fn){var l={path:path,col:col,fn:fn};listeners.push(l);setTimeout(function(){if(listeners.indexOf(l)>-1)fn(col?snapCol(path):snapDoc(path))},0);
     return function(){var i=listeners.indexOf(l);if(i>-1)listeners.splice(i,1)}}
   function docRef(p){return{id:p.split('/').pop(),path:p,
@@ -38,9 +45,9 @@
   var db={doc:docRef,collection:colRef};
   var assets={
     upload:function(blob,o){var id=rid()+rid().slice(0,12),type=(o&&o.type)||blob.type||'application/octet-stream',b=blob.type===type?blob:new Blob([blob],{type:type});
-      return tx('files','readwrite',function(s){s.put({blob:b,type:type,t:Date.now()},id)}).then(function(){files.set(id,{blob:b,type:type});urls.set(id,URL.createObjectURL(b));return{id:id,url:urls.get(id)}},
+      return tx('files','readwrite',function(s){s.put({blob:b,type:type,t:Date.now()},id)}).then(function(){files.set(id,{blob:b,type:type});urls.set(id,URL.createObjectURL(b));try{hook('file',id)}catch(e){}return{id:id,url:urls.get(id)}},
         function(e){throw{code:(e&&e.name==='QuotaExceededError')?'quota_or_state':'storage'}})},
-    delete:function(id){return tx('files','readwrite',function(s){s.delete(id)}).then(function(){var u=urls.get(id);if(u)URL.revokeObjectURL(u);urls.delete(id);files.delete(id);return{deleted:true}})}
+    delete:function(id){return tx('files','readwrite',function(s){s.delete(id)}).then(function(){var u=urls.get(id);if(u)URL.revokeObjectURL(u);urls.delete(id);files.delete(id);try{hook('file',id,true)}catch(e){}return{deleted:true}})}
   };
   function saveFile(name,blob){
     try{var f=new File([blob],name,{type:blob.type});if(navigator.canShare&&navigator.canShare({files:[f]}))return navigator.share({files:[f],title:name}).catch(function(e){if(e&&e.name==='AbortError')throw e;return dl()})}catch(e){}
@@ -61,11 +68,16 @@
     var add=j.mode==='ekle';
     return tx('docs','readwrite',function(s){if(!add)s.clear();Object.keys(j.docs).forEach(function(k){s.put(j.docs[k],k)})})
       .then(function(){return tx('files','readwrite',function(s){if(!add)s.clear();Object.keys(j.files||{}).forEach(function(id){var f=j.files[id];s.put({blob:unb64(f.data,f.type),type:f.type,t:Date.now()},id)})})})
-      .then(function(){return{docs:Object.keys(j.docs).length,files:Object.keys(j.files||{}).length}})}
+      .then(function(){try{hook('import',{replace:!add,docs:Object.keys(j.docs),files:Object.keys(j.files||{})})}catch(e){}
+        return{docs:Object.keys(j.docs).length,files:Object.keys(j.files||{}).length}})}
   function usage(){return navigator.storage&&navigator.storage.estimate?navigator.storage.estimate():Promise.resolve(null)}
 
   window.claudeLocal={ready:ready,url:function(id){return id&&urls.get(id)||''},
     getBlob:function(id){return ready.then(function(){var f=files.get(id);if(!f)throw new Error('404');return f.blob})},
-    exportAll:exportAll,importAll:importAll,saveFile:saveFile,usage:usage,count:function(){return{docs:docs.size,files:files.size}}};
+    exportAll:exportAll,importAll:importAll,saveFile:saveFile,usage:usage,count:function(){return{docs:docs.size,files:files.size}},
+    /* eşitleme katmanı için */
+    setHook:function(f){hook=f||function(){}},applyRemote:applyRemote,putRemoteFile:putRemoteFile,
+    docPaths:function(){return Array.from(docs.keys())},docData:function(p){return clone(docs.get(p))},fileIds:function(){return Array.from(files.keys())},
+    fileInfo:function(id){return files.get(id)||null}};
   window.claude={use:function(n){return ready.then(function(){return{db:db,assets:assets,user:user,downloads:downloads}[n]||null},function(){return null})}};
 })();

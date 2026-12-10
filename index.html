@@ -476,6 +476,10 @@ main.view.sl-l{animation:slL .22s cubic-bezier(.2,.7,.2,1)}
 .app{overflow-x:clip}
 .data-acts{display:flex;gap:8px;flex-wrap:wrap}
 .data-acts .btn{flex:1}
+.sync-box{display:flex;flex-direction:column;gap:8px;padding-bottom:12px;border-bottom:1px solid var(--line,rgba(127,127,127,.2))}
+.sync-hd{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#sync-st:empty{display:none}
+#sync-pill{align-self:flex-start;width:max-content;margin-top:4px}
 #data-msg.err{color:var(--late)}
 </style>
 <script>(function(){var t='light';try{t=localStorage.getItem('garaj-tema')||'light'}catch(e){}document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');var m=document.getElementById('theme-meta');if(m)m.content=t==='dark'?'#0b0c0f':'#f2f3f6'})();</script>
@@ -858,14 +862,30 @@ main.view.sl-l{animation:slL .22s cubic-bezier(.2,.7,.2,1)}
 
     </div>
     <details class="card coll" id="data-card">
-      <summary><span class="hd"><i data-ic="folder"></i><span><b class="coll-t">Veriler</b><span class="note" id="data-info">Yalnızca bu telefonda saklanır</span></span></span><svg class="chev2" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></summary>
+      <summary><span class="hd"><i data-ic="folder"></i><span><b class="coll-t">Veriler</b><span class="note" id="data-info">Yalnızca bu telefonda saklanır</span><span class="pill soon" id="sync-pill" hidden>Bulut kapalı</span></span></span><svg class="chev2" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></summary>
       <div class="stack" style="gap:10px;margin-top:12px">
+      <div class="sync-box" id="sync-box">
+        <div class="sync-hd"><b>Bulut eşitleme</b><span class="pill" id="sync-st"></span></div>
+        <p class="note" id="sync-txt">Giriş yaparsan kayıtların ve dosyaların buluta da yazılır. Tarayıcı verilerini silsen ya da telefon değiştirsen, tekrar giriş yapınca hepsi geri gelir.</p>
+        <form id="sync-form" class="stack" style="gap:8px" autocomplete="on">
+          <label class="fld"><span>E-posta</span><input type="email" id="sync-email" autocomplete="username" required></label>
+          <label class="fld" id="sync-pw-f"><span>Şifre</span><input type="password" id="sync-pw" autocomplete="current-password" minlength="6" required></label>
+          <div class="data-acts"><button class="btn primary" type="submit" id="sync-in">Giriş yap</button><button class="btn" type="button" id="sync-up">Hesap oluştur</button></div>
+          <button class="btn ghost" type="button" id="sync-forgot" style="align-self:flex-start">Şifremi unuttum</button>
+        </form>
+        <form id="sync-recover" class="stack" style="gap:8px" hidden>
+          <label class="fld"><span>Yeni şifre</span><input type="password" id="sync-npw" autocomplete="new-password" minlength="6" required></label>
+          <button class="btn primary" type="submit">Şifreyi kaydet</button>
+        </form>
+        <div id="sync-on" class="data-acts" hidden><button class="btn" type="button" id="sync-now">Şimdi eşitle</button><button class="btn" type="button" id="sync-out">Çıkış yap</button></div>
+        <p class="note" id="sync-msg" hidden></p>
+      </div>
       <div class="data-acts">
         <button class="btn" type="button" id="data-export">Yedeği indir</button>
         <label class="btn" id="data-import-lbl"><input type="file" id="data-import" accept="application/json,.json" class="vh">Yedekten yükle</label>
       </div>
       <p class="note" id="data-msg" hidden></p>
-      <p class="note">Telefon değiştirirken veya tarayıcı verilerini silmeden önce yedeği indir.</p>
+      <p class="note">Bulut eşitleme açıkken de ara sıra yedeği indirip telefon dışında bir yerde saklamak iyi olur.</p>
       </div>
     </details>
     <p class="note" id="g-status"></p>
@@ -1760,14 +1780,54 @@ paintIcons();
   });
 })();
 </script>
+<script src="supabase.js"></script>
+<script>window.GARAJ_SB={url:'https://zqnllqviubowfhwqmyld.supabase.co',key:'sb_publishable_ysq9Ig3x4FyiYg1DOTKvLw_NqaQyxKv',site:'https://usamesekizkardes.github.io/garajim/'};</script>
+<script src="sync.js"></script>
 <script>
 (function(){
   function $(i){return document.getElementById(i)}
   var L=window.claudeLocal;
   function msg(t,err){if(t)$('data-card').open=true;var m=$('data-msg');m.textContent=t;m.hidden=!t;m.className='note'+(err?' err':'')}
   function kb(n){return n>1048576?(n/1048576).toFixed(1).replace('.',',')+' MB':Math.round(n/1024)+' KB'}
+  var S=window.garajSync||{state:'yok'};
   function info(){L.ready.then(function(){var c=L.count();return L.usage().then(function(u){
-    $('data-info').textContent='Bu telefonda · '+c.files+' dosya'+(u&&u.usage?' · '+kb(u.usage):'')})}).catch(function(){})}
+    $('data-info').textContent=(S.uid?'Bulutla eşitli · ':'Yalnızca bu telefonda · ')+c.files+' dosya'+(u&&u.usage?' · '+kb(u.usage):'')})}).catch(function(){})}
+  /* bulut eşitleme arayüzü */
+  function smsg(t,err){var m=$('sync-msg');m.textContent=t||'';m.hidden=!t;m.className='note'+(err?' err':'')}
+  function saat(d){return d?d.toLocaleString('tr-TR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):''}
+  function trErr(e){var m=(e&&(e.message||e.msg))||'';
+    if(/Invalid login/i.test(m))return 'E-posta veya şifre hatalı.';
+    if(/not confirmed/i.test(m))return 'E-posta adresin henüz onaylanmamış. Gelen kutundaki onay bağlantısına dokun.';
+    if(/already registered|already exists/i.test(m))return 'Bu e-postayla zaten hesap var. Giriş yap\'ı kullan.';
+    if(/at least 6|Password should/i.test(m))return 'Şifre en az 6 karakter olmalı.';
+    if(/rate limit|security purposes/i.test(m))return 'Çok sık denendi. Birkaç dakika sonra tekrar dene.';
+    if(/fetch|network/i.test(m))return 'İnternet bağlantısı yok.';
+    return m||'Bir sorun oldu.'}
+  function drawSync(){var on=!!S.uid,st=$('sync-st');
+    if(S.state==='yok'){$('sync-box').hidden=true;return}
+    $('sync-form').hidden=on||!!S.recovery;$('sync-recover').hidden=!S.recovery;$('sync-on').hidden=!on||!!S.recovery;
+    $('sync-pill').hidden=on;
+    var t={off:['Kapalı','soon'],sync:['Eşitleniyor…','info'],ok:['Eşitlendi','ok'],err:['Hata','late'],offline:['Çevrimdışı','soon']}[S.state]||['',''];
+    if(on&&S.state==='ok'&&S.pending)t=['Bekleyen '+S.pending,'soon'];
+    st.textContent=t[0];st.className='pill '+t[1];
+    $('sync-txt').textContent=on?(S.email+' hesabıyla bağlı.'+(S.last?' Son eşitleme: '+saat(S.last)+'.':'')+(S.state==='err'&&S.err?' Hata: '+S.err:'')):
+      'Giriş yaparsan kayıtların ve dosyaların buluta da yazılır. Tarayıcı verilerini silsen ya da telefon değiştirsen, tekrar giriş yapınca hepsi geri gelir.';
+    info()}
+  if(S.on)S.on(drawSync);else drawSync();
+  function busy(b,f){b.disabled=true;return f().then(function(r){b.disabled=false;return r},function(e){b.disabled=false;throw e})}
+  $('sync-form').addEventListener('submit',function(e){e.preventDefault();var em=$('sync-email').value.trim(),pw=$('sync-pw').value;smsg('Giriş yapılıyor…');
+    busy($('sync-in'),function(){return S.signIn(em,pw)}).then(function(){smsg('Giriş yapıldı. Veriler eşitleniyor…');$('sync-pw').value=''}).catch(function(x){smsg(trErr(x),true)})});
+  $('sync-up').addEventListener('click',function(){var f=$('sync-form');if(!f.reportValidity())return;var em=$('sync-email').value.trim(),pw=$('sync-pw').value;smsg('Hesap oluşturuluyor…');
+    busy(this,function(){return S.signUp(em,pw)}).then(function(r){if(r&&r.session){smsg('Hesap oluşturuldu, veriler buluta yükleniyor…');$('sync-pw').value=''}
+      else smsg(em+' adresine onay e-postası gönderildi. Bağlantıya dokun, sonra buraya dönüp Giriş yap\'a bas.')}).catch(function(x){smsg(trErr(x),true)})});
+  $('sync-forgot').addEventListener('click',function(){var em=$('sync-email').value.trim();if(!em){smsg('Önce e-posta adresini yaz.',true);$('sync-email').focus();return}
+    busy(this,function(){return S.reset(em)}).then(function(){smsg(em+' adresine şifre sıfırlama bağlantısı gönderildi.')}).catch(function(x){smsg(trErr(x),true)})});
+  $('sync-recover').addEventListener('submit',function(e){e.preventDefault();var pw=$('sync-npw').value;
+    S.newPassword(pw).then(function(){smsg('Yeni şifre kaydedildi.');$('sync-npw').value=''}).catch(function(x){smsg(trErr(x),true)})});
+  $('sync-now').addEventListener('click',function(){smsg('');S.run()});
+  $('sync-out').addEventListener('click',function(){if(S.pending&&!confirm('Henüz buluta gönderilmemiş '+S.pending+' değişiklik var. Yine de çıkış yapılsın mı?'))return;
+    S.signOut().then(function(){smsg('Çıkış yapıldı. Kayıtların bu telefonda duruyor.')})});
+  if(S.recovery)$('data-card').open=true;
   info();
   try{if(localStorage.getItem('garaj-veriler')==='1')$('data-card').open=true}catch(e){}
   $('data-card').addEventListener('toggle',function(){try{localStorage.setItem('garaj-veriler',this.open?'1':'0')}catch(e){}});
