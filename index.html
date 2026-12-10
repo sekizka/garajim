@@ -1799,6 +1799,7 @@ paintIcons();
     if(/Invalid login/i.test(m))return 'E-posta veya şifre hatalı.';
     if(/not confirmed/i.test(m))return 'E-posta adresin henüz onaylanmamış. Gelen kutundaki onay bağlantısına dokun.';
     if(/already registered|already exists/i.test(m))return 'Bu e-postayla zaten hesap var. Giriş yap\'ı kullan.';
+    if(/Signups not allowed|Database error saving new user|siniri/i.test(m))return 'Yeni hesap açma kapalı. Hesabın varsa Giriş yap\'ı kullan.';
     if(/at least 6|Password should/i.test(m))return 'Şifre en az 6 karakter olmalı.';
     if(/rate limit|security purposes/i.test(m))return 'Çok sık denendi. Birkaç dakika sonra tekrar dene.';
     if(/fetch|network/i.test(m))return 'İnternet bağlantısı yok.';
