@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Garajım</title>
 <meta name="description" content="Araçların için bakım, belge ve masraf takibi. Kayıtlar telefonunda saklanır.">
 <link rel="manifest" href="manifest.webmanifest">
@@ -55,6 +55,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{background:var(--bg)}
+html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{color:var(--fg);font:16px/1.5 var(--body);
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--bg)}
@@ -184,7 +185,9 @@ ul.rules b{font-family:var(--display);font-size:16px;color:var(--fg);font-weight
 .vw-bar{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
 .vw-t{min-width:0;text-align:center;display:flex;flex-direction:column}
 .vw-t b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.vw-body{flex:1;overflow:auto;display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px;background:var(--surface)}
+.vw-body{flex:1;overflow:auto;display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px;background:var(--surface);touch-action:pan-x pan-y}
+.vw-body.zoomed{align-items:flex-start}
+.vw-body.zoomed img,.vw-body.zoomed canvas{max-width:none;flex:none}
 .vw-body img{max-width:100%;height:auto;object-fit:contain}
 .vw-body canvas{max-width:100%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}
 .vw-msg{margin:auto;color:var(--muted);text-align:center;max-width:34ch}
@@ -1537,7 +1540,7 @@ paintIcons();
   function vwMsg(t){$('vw-body').innerHTML='<p class="vw-msg">'+esc(t)+'</p>'}
   function extOf(type){return {'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf'}[type]||''}
   function showFile(){
-    var my=++vw.ctl,id=vw.ids[vw.i];
+    var my=++vw.ctl,id=vw.ids[vw.i];vzReset();
     if(vw.url){URL.revokeObjectURL(vw.url);vw.url=null}vw.blob=null;$('vw-dl').disabled=true;
     $('vw-count').textContent=vw.ids.length>1?(vw.i+1)+' / '+vw.ids.length:'';
     $('vw-nav').hidden=vw.ids.length<2;$('vw-prev').disabled=vw.i===0;$('vw-next').disabled=vw.i===vw.ids.length-1;
@@ -1549,8 +1552,8 @@ paintIcons();
         return getPdf().then(function(lib){return bl.arrayBuffer().then(function(buf){return lib.getDocument({data:buf,isEvalSupported:false}).promise})}).then(function(doc){
           if(my!==vw.ctl)return;var body=$('vw-body');body.innerHTML='';var w=Math.min((body.clientWidth||600)-24,900),ch=Promise.resolve();
           for(var n=1;n<=doc.numPages;n++)(function(n){ch=ch.then(function(){if(my!==vw.ctl)return;return doc.getPage(n).then(function(pg){
-            var v0=pg.getViewport({scale:1}),sc=w/v0.width,dpr=Math.min(window.devicePixelRatio||1,2),vp=pg.getViewport({scale:sc*dpr});
-            var cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;cv.style.width=Math.round(vp.width/dpr)+'px';body.appendChild(cv);
+            var v0=pg.getViewport({scale:1}),sc=w/v0.width,dpr=Math.min(window.devicePixelRatio||1,2),q=Math.min(1.6,2400/(w*dpr)),vp=pg.getViewport({scale:sc*dpr*q});
+            var cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;cv.style.width=Math.round(vp.width/dpr/q)+'px';body.appendChild(cv);
             return pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise})})})(n);
           return ch;
         }).catch(function(){if(my===vw.ctl)vwMsg('PDF görüntülenemedi.'+(downloads?' İndir ile telefonuna kaydedip açabilirsin.':''))});
@@ -1558,6 +1561,27 @@ paintIcons();
       vwMsg('Bu dosya türü burada gösterilemiyor.'+(downloads?' İndir ile kaydedebilirsin.':''));
     }).catch(function(){if(my===vw.ctl)vwMsg('Dosya açılamadı. İnternet bağlantını kontrol edip tekrar dene.')});
   }
+  /* belgelerde iki parmakla ve çift dokunuşla yakınlaştırma (sayfanın kendisi yakınlaşmaz) */
+  var vz={z:1};
+  function vzEls(){return Array.prototype.slice.call($('vw-body').querySelectorAll('img,canvas'))}
+  function vzBase(el){if(!el._bw){var bw=$('vw-body').clientWidth-24;el._bw=el.tagName==='CANVAS'?(parseFloat(el.style.width)||bw):Math.min(bw,el.naturalWidth||bw)}return el._bw}
+  function vzSet(z,cx,cy){var body=$('vw-body');z=Math.max(1,Math.min(4,z));var r=z/vz.z;
+    var ox=(cx===undefined?body.clientWidth/2:cx),oy=(cy===undefined?body.clientHeight/2:cy);
+    var sx=body.scrollLeft+ox,sy=body.scrollTop+oy;vz.z=z;
+    body.classList.toggle('zoomed',z>1.01);
+    vzEls().forEach(function(el){if(z>1.01){el.style.width=Math.round(vzBase(el)*z)+'px';el.style.height='auto'}else{el.style.width=el.tagName==='CANVAS'?vzBase(el)+'px':'';el.style.height=''}});
+    body.scrollLeft=sx*r-ox;body.scrollTop=sy*r-oy}
+  function vzReset(){vz.z=1;var b=$('vw-body');b.classList.remove('zoomed');b.scrollLeft=0}
+  (function(){var body=$('vw-body'),d0=0,z0=1,last=0;
+    function dist(t){var dx=t[0].clientX-t[1].clientX,dy=t[0].clientY-t[1].clientY;return Math.sqrt(dx*dx+dy*dy)}
+    function mid(t){var r=body.getBoundingClientRect();return[(t[0].clientX+t[1].clientX)/2-r.left,(t[0].clientY+t[1].clientY)/2-r.top]}
+    body.addEventListener('touchstart',function(e){if(e.touches.length===2){d0=dist(e.touches);z0=vz.z}
+      else if(e.touches.length===1){var now=Date.now();if(now-last<300&&vzEls().length){e.preventDefault();var r=body.getBoundingClientRect();
+        vzSet(vz.z>1.01?1:2.5,e.touches[0].clientX-r.left,e.touches[0].clientY-r.top);last=0}else last=now}},{passive:false});
+    body.addEventListener('touchmove',function(e){if(e.touches.length===2&&d0){e.preventDefault();var m=mid(e.touches);vzSet(z0*dist(e.touches)/d0,m[0],m[1])}},{passive:false});
+    body.addEventListener('touchend',function(e){if(e.touches.length<2)d0=0});
+  })();
+  document.addEventListener('gesturestart',function(e){e.preventDefault()});
   function openViewer(ids,title){if(!ids||!ids.length)return;lastFocusV=document.activeElement;vw.ids=ids;vw.i=0;vw.title=title||'Dosya';
     $('vw-title').textContent=vw.title;$('viewer').hidden=false;document.body.style.overflow='hidden';$('vw-close').focus();showFile()}
   function closeViewer(){vw.ctl++;$('viewer').hidden=true;$('vw-body').innerHTML='';if(vw.url){URL.revokeObjectURL(vw.url);vw.url=null}document.body.style.overflow='';if(lastFocusV&&lastFocusV.focus)lastFocusV.focus()}
